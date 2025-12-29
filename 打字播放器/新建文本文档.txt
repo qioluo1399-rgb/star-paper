@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>灵感随身听 V7.2 - iPod 本地版</title>
+    <style>
+        :root {
+            --btn-red: #ff3b30;
+            --accent-green: #39ff14;
+        }
+
+        body, html {
+            margin: 0; padding: 0; height: 100%;
+            background-color: #f8f8f8;
+            font-family: -apple-system, "SF Pro Display", sans-serif;
+            overflow: hidden;
+        }
+
+        /* 气泡背景 */
+        .bubble-world { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+        .bubble { position: absolute; border-radius: 50%; animation: float-around infinite ease-in-out; }
+
+        /* 格式工具条 */
+        .format-toolbar {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 10px; padding: 8px 15px;
+            background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px);
+            border-radius: 30px; border: 1px solid rgba(0,0,0,0.1);
+            z-index: 3000; box-shadow: 0 5px 15px rgba(0,0,0,0.05);
+        }
+
+        /* 主编辑区 */
+        #page-content {
+            position: relative; z-index: 2;
+            padding: 80px 15%; width: 70%; height: 85vh;
+            line-height: 1.8; font-size: 16px; color: #333;
+            outline: none; cursor: text; overflow-y: auto;
+        }
+
+        /* --- iPod 播放器核心 --- */
+        .mp3-player {
+            position: fixed; right: 20px; bottom: 20px;
+            width: 240px; height: 400px; 
+            /* 引用你保存的图片 */
+            background: url('ipod.png') no-repeat center;
+            background-size: contain;
+            z-index: 2000;
+            display: flex; flex-direction: column; align-items: center;
+            filter: drop-shadow(10px 10px 20px rgba(0,0,0,0.15));
+        }
+
+        /* 覆盖在图片屏幕位置的容器 */
+        .player-screen {
+            width: 160px; height: 100px; 
+            margin-top: 45px; /* 根据图片微调 */
+            display: flex; align-items: center; justify-content: center;
+            text-align: center;
+        }
+        .screen-text { 
+            color: #333; font-family: "Courier New", monospace; 
+            font-size: 12px; font-weight: bold; line-height: 1.4;
+        }
+
+        /* 覆盖在 Click Wheel 位置的按钮 */
+        .button-cluster { 
+            margin-top: 55px; /* 根据图片微调 */
+            width: 130px; display: flex; flex-direction: column; gap: 6px; align-items: center; 
+        }
+        .ruby-btn { 
+            width: 90px; height: 26px; 
+            background: rgba(255, 59, 48, 0.9); 
+            border: none; border-radius: 13px; 
+            color: white; font-weight: bold; cursor: pointer; 
+            font-size: 11px; transition: transform 0.1s;
+        }
+        .ruby-btn:active { transform: scale(0.95); }
+
+        /* 弹窗样式 */
+        .modern-note { 
+            position: fixed; background: white; border: 2px solid var(--btn-red); 
+            border-radius: 20px; padding: 15px; z-index: 2500; display: none; 
+            box-shadow: 0 15px 30px rgba(0,0,0,0.1); 
+        }
+        .close-btn { cursor: pointer; float: right; color: #ccc; }
+
+        @keyframes float-around { 0%, 100% { transform: translate(0,0); } 50% { transform: translate(15px, -15px); } }
+    </style>
+</head>
+<body>
+
+    <div class="bubble-world" id="bubbleWorld"></div>
+
+    <div class="format-toolbar">
+        <button style="border:none; background:none; font-weight:bold; cursor:pointer;" onclick="document.execCommand('bold')">B</button>
+        <span style="color:#ddd">|</span>
+        <button style="border:none; background:none; cursor:pointer;" onclick="document.execCommand('justifyLeft')">居左</button>
+        <button style="border:none; background:none; cursor:pointer;" onclick="document.execCommand('justifyCenter')">居中</button>
+    </div>
+
+    <div id="page-content" contenteditable="true" spellcheck="false"></div>
+
+    <div class="mp3-player">
+        <div class="player-screen">
+            <div class="screen-text" id="status">V7.2 SYSTEM<br>READY TO WRITE</div>
+        </div>
+        <div class="button-cluster">
+            <button class="ruby-btn" onclick="toggleNote('note-elements')">8要素</button>
+            <button class="ruby-btn" onclick="toggleNote('note-task')">任务</button>
+            <button class="ruby-btn" onclick="toggleNote('note-outline')">大纲</button>
+            <button class="ruby-btn" onclick="toggleNote('note-character')">人物</button>
+        </div>
+    </div>
+
+    <div id="note-elements" class="modern-note" style="left: 5%; top: 10%; width: 400px;">
+        <span class="close-btn" onclick="toggleNote('note-elements')">×</span>
+        <h4 style="margin:0 0 10px 0; color:var(--btn-red)">8 ELEMENTS</h4>
+        <div id="container-elements"></div>
+    </div>
+    <div id="note-task" class="modern-note" style="left: 50%; top: 10%; width: 250px;"><span class="close-btn" onclick="toggleNote('note-task')">×</span><div id="list-task"></div></div>
+    <div id="note-outline" class="modern-note" style="left: 55%; top: 30%; width: 250px;"><span class="close-btn" onclick="toggleNote('note-outline')">×</span><div id="list-outline"></div></div>
+    <div id="note-character" class="modern-note" style="left: 60%; top: 50%; width: 250px;"><span class="close-btn" onclick="toggleNote('note-character')">×</span><div id="list-character"></div></div>
+
+    <script>
+        const statusDisp = document.getElementById('status');
+        const mainEditor = document.getElementById('page-content');
+        let topZ = 2500;
+
+        // 简单的保存逻辑
+        function save() {
+            localStorage.setItem('ipod_content', mainEditor.innerHTML);
+            statusDisp.innerHTML = "FILE<br>SAVED";
+            setTimeout(() => statusDisp.innerHTML = "V7.2 SYSTEM<br>WRITING...", 1000);
+        }
+
+        function toggleNote(id) {
+            const el = document.getElementById(id);
+            el.style.display = (el.style.display === 'block' ? 'none' : 'block');
+            el.style.zIndex = ++topZ;
+        }
+
+        // 初始化
+        window.onload = () => {
+            const saved = localStorage.getItem('ipod_content');
+            if(saved) mainEditor.innerHTML = saved;
+            
+            // 生成背景气泡
+            const world = document.getElementById('bubbleWorld');
+            for(let i=0; i<15; i++) {
+                const b = document.createElement('div');
+                b.className = 'bubble';
+                const s = Math.random()*40+20+'px';
+                b.style.width = b.style.height = s;
+                b.style.left = Math.random()*100+'%'; b.style.top = Math.random()*100+'%';
+                b.style.background = 'rgba(0,0,0,0.03)';
+                b.style.animationDuration = Math.random()*10+10+'s';
+                world.appendChild(b);
+            }
+        };
+
+        mainEditor.oninput = save;
+    </script>
+</body>
+</html>

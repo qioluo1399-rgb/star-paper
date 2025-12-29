@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>灵感随身听 V7.2 - 精细字号版</title>
+    <style>
+        :root {
+            --btn-red: #ff3b30;
+            --btn-red-hover: #ff453a;
+            --accent-green: #39ff14;
+        }
+
+        body, html {
+            margin: 0; padding: 0; height: 100%;
+            background-color: #fefefe;
+            font-family: -apple-system, "SF Pro Display", "PingFang SC", sans-serif;
+            overflow: hidden;
+        }
+
+        /* 气泡背景 */
+        .bubble-world { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+        .bubble { position: absolute; border-radius: 50%; animation: float-around infinite ease-in-out; box-shadow: inset -5px -5px 15px rgba(255,255,255,0.4); }
+
+        /* 格式工具条 */
+        .format-toolbar {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 10px; padding: 8px 15px;
+            background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(12px);
+            border-radius: 30px; border: 1px solid rgba(0,0,0,0.08);
+            z-index: 3000; box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+            opacity: 0.6; transition: 0.3s;
+        }
+        .format-toolbar:hover { opacity: 1; }
+        .format-btn {
+            background: none; border: none; cursor: pointer; padding: 5px 10px;
+            font-weight: bold; color: #444; border-radius: 12px; transition: 0.2s; font-size: 13px;
+        }
+        .format-btn:hover { background: var(--btn-red); color: white; }
+        .format-select {
+            border: none; outline: none; background: transparent; 
+            font-weight: bold; color: #444; cursor: pointer; font-size: 12px;
+        }
+
+        /* 主编辑区 - 默认初始字号调小 */
+        #page-content {
+            position: relative; z-index: 2;
+            padding: 100px 15%; width: 70%; height: 80vh;
+            line-height: 1.6; font-size: 15px; color: #1d1d1f;
+            outline: none; cursor: text; overflow-y: auto;
+            text-align: left;
+        }
+        #page-content:empty:before { content: "在此处开启深度创作..."; color: #ccc; font-style: italic; }
+
+        /* 播放器与屏幕 */
+        .mp3-player {
+            position: fixed; right: 50px; bottom: 50px;
+            width: 180px; height: 360px; background: linear-gradient(135deg, #e6e6e6 0%, #bcbcbc 100%);
+            border-radius: 30px; border: 2px solid #a0a0a0; z-index: 2000;
+            display: flex; flex-direction: column; align-items: center; padding: 25px 12px;
+            box-shadow: 25px 25px 50px rgba(0,0,0,0.15);
+        }
+        .player-screen {
+            width: 140px; height: 85px; background: #050a05; border-radius: 12px; margin-bottom: 25px;
+            display: flex; align-items: center; justify-content: center; border: 4px solid #333;
+            box-shadow: inset 0 0 15px rgba(57, 255, 20, 0.3); position: relative; overflow: hidden;
+        }
+        .screen-text { color: var(--accent-green); font-family: monospace; font-size: 11px; font-weight: bold; text-align: center; animation: blink-text 2s infinite; }
+
+        .button-cluster { width: 100%; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+        .ruby-btn { width: 145px; height: 40px; background: var(--btn-red); border: none; border-radius: 20px; color: white; font-weight: bold; cursor: pointer; box-shadow: 0 4px 0px #b01a11; transition: 0.1s; font-size: 12px; }
+        .ruby-btn:active { transform: translateY(4px); box-shadow: 0 0px 0px #b01a11; }
+
+        .modern-note { position: fixed; background: rgba(255, 255, 255, 0.96); border: 1.5px solid var(--btn-red); border-radius: 24px; padding: 20px; z-index: 200; display: none; backdrop-filter: blur(20px); }
+        .close-btn { cursor: pointer; color: #bbb; font-size: 20px; float: right; }
+
+        @keyframes float-around { 0%, 100% { transform: translate(0,0); } 50% { transform: translate(20px, -30px); } }
+        @keyframes blink-text { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    </style>
+</head>
+<body>
+
+    <div class="bubble-world" id="bubbleWorld"></div>
+
+    <div class="format-toolbar">
+        <button class="format-btn" onclick="execCmd('bold')">B</button>
+        <button class="format-btn" onclick="execCmd('justifyLeft')">L</button>
+        <button class="format-btn" onclick="execCmd('justifyCenter')">C</button>
+        <div class="format-btn" style="border-left: 1px solid #ddd; padding-left: 15px; margin-left: 5px;">
+            <select class="format-select" onchange="execCmd('fontSize', this.value)">
+                <option value="1">极小 (10px)</option>
+                <option value="2">较小 (13px)</option>
+                <option value="3" selected>标准 (15px)</option>
+                <option value="4">中号 (18px)</option>
+                <option value="5">大号 (24px)</option>
+            </select>
+        </div>
+    </div>
+
+    <div id="page-content" contenteditable="true" spellcheck="false"></div>
+
+    <div class="mp3-player">
+        <div class="player-screen"><div class="screen-text" id="status">CORE DRIVE<br>ACTIVE</div></div>
+        <div class="button-cluster">
+            <button class="ruby-btn" onclick="toggleNote('note-elements')">8要素</button>
+            <button class="ruby-btn" onclick="toggleNote('note-task')">任务</button>
+            <button class="ruby-btn" onclick="toggleNote('note-outline')">大纲</button>
+            <button class="ruby-btn" onclick="toggleNote('note-character')">人物</button>
+        </div>
+    </div>
+
+    <div id="note-elements" class="modern-note" style="left: 10%; top: 15%; width: 480px; max-height: 70vh; overflow-y: auto;">
+        <span class="close-btn" onclick="toggleNote('note-elements')">×</span>
+        <div style="color:var(--btn-red); font-weight:900; margin-bottom:15px; font-size:12px;">8 ELEMENTS</div>
+        <div id="container-elements"></div>
+    </div>
+
+    <div id="note-task" class="modern-note" style="left: 55%; top: 10%; width: 280px;">
+        <span class="close-btn" onclick="toggleNote('note-task')">×</span>
+        <div id="list-task"></div>
+    </div>
+
+    <div id="note-outline" class="modern-note" style="left: 58%; top: 35%; width: 280px;">
+        <span class="close-btn" onclick="toggleNote('note-outline')">×</span>
+        <div id="list-outline"></div>
+    </div>
+
+    <div id="note-character" class="modern-note" style="left: 61%; top: 60%; width: 280px;">
+        <span class="close-btn" onclick="toggleNote('note-character')">×</span>
+        <div id="list-character"></div>
+    </div>
+
+    <script>
+        const statusDisp = document.getElementById('status');
+        const mainEditor = document.getElementById('page-content');
+        const elementTitles = ["真实结构", "空间", "交互", "结构（关系）", "权重", "时间（先后）", "具身映射交互点", "事件"];
+        let topZ = 2000;
+
+        function execCmd(cmd, value = null) {
+            document.execCommand(cmd, false, value);
+            mainEditor.focus();
+            saveAll();
+        }
+
+        function saveAll() {
+            localStorage.setItem('v72_main', mainEditor.innerHTML);
+            const elementData = {};
+            elementTitles.forEach(title => {
+                const inputs = document.querySelectorAll(`[data-group="${title}"] input`);
+                elementData[title] = Array.from(inputs).map(i => i.value).filter(v => v.trim() !== "");
+            });
+            localStorage.setItem('v72_elements', JSON.stringify(elementData));
+            
+            ['task', 'outline', 'character'].forEach(id => {
+                const inputs = document.querySelectorAll(`#list-${id} input`);
+                localStorage.setItem('v72_' + id, JSON.stringify(Array.from(inputs).map(i => i.value).filter(v => v.trim() !== "")));
+            });
+
+            statusDisp.innerHTML = "DATA<br>SAVED";
+            clearTimeout(window.sT);
+            window.sT = setTimeout(() => statusDisp.innerHTML = "CORE DRIVE<br>ACTIVE", 1000);
+        }
+
+        function loadAll() {
+            const savedMain = localStorage.getItem('v72_main');
+            if (savedMain) mainEditor.innerHTML = savedMain;
+
+            const elementData = JSON.parse(localStorage.getItem('v72_elements') || '{}');
+            const elementContainer = document.getElementById('container-elements');
+            elementContainer.innerHTML = '';
+            elementTitles.forEach(title => {
+                const section = document.createElement('div');
+                section.innerHTML = `<span style="font-size:11px; font-weight:800; border-left:3px solid var(--btn-red); padding-left:8px; color:#666;">${title}</span><div data-group="${title}" style="margin:8px 0;"></div>`;
+                elementContainer.appendChild(section);
+                const group = section.querySelector('div');
+                (elementData[title] || []).forEach(v => addRow(group, title, v));
+                addRow(group, title);
+            });
+
+            ['task', 'outline', 'character'].forEach(id => {
+                const data = JSON.parse(localStorage.getItem('v72_' + id) || '[]');
+                const container = document.getElementById('list-' + id);
+                container.innerHTML = '';
+                data.forEach(v => addRow(container, id, v));
+                addRow(container, id);
+            });
+        }
+
+        function addRow(cont, gid, val="") {
+            const div = document.createElement('div');
+            div.style.display = "flex"; div.style.marginBottom = "4px"; div.style.alignItems = "center";
+            div.innerHTML = `<span style="color:var(--btn-red); margin-right:8px; font-size:12px;">•</span><input type="text" style="border:none; outline:none; background:transparent; width:100%; font-size:13px; color:#444;" value="${val}">`;
+            const input = div.querySelector('input');
+            input.onkeypress = (e) => { if(e.key==='Enter') { addRow(cont, gid); saveAll(); } };
+            input.oninput = saveAll;
+            cont.appendChild(div);
+        }
+
+        function toggleNote(id) { 
+            const el = document.getElementById(id); 
+            el.style.display = (el.style.display==='block'?'none':'block'); 
+            el.style.zIndex = ++topZ; 
+        }
+
+        window.onload = () => {
+            loadAll();
+            const world = document.getElementById('bubbleWorld');
+            const colors = ['rgba(255,182,193,0.25)', 'rgba(221,160,221,0.2)', 'rgba(135,206,250,0.15)'];
+            for(let i=0; i<25; i++) {
+                const b = document.createElement('div');
+                b.className = 'bubble';
+                const s = Math.random()*50+15+'px';
+                b.style.width = s; b.style.height = s;
+                b.style.left = Math.random()*100+'%'; b.style.top = Math.random()*100+'%';
+                b.style.background = colors[Math.floor(Math.random()*colors.length)];
+                b.style.animationDuration = Math.random()*12+10+'s';
+                world.appendChild(b);
+            }
+        };
+        mainEditor.oninput = saveAll;
+    </script>
+</body>
+</html>

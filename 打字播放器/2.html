@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>灵感画布 V12.0 - 修复增强版</title>
+    <style>
+        :root {
+            --ipod-bg: #e5e5e7;
+            --wheel-bg: #ffffff;
+            --screen-bg: #1a1a1a;
+            --pure-white: #ffffff;
+            --pretty-pink: #FF85A1; /* 漂亮的樱花粉 */
+        }
+
+        body, html {
+            margin: 0; padding: 0; height: 100%; width: 100%;
+            background: #fdfdfd;
+            font-family: "PingFang SC", "STHeiti", sans-serif;
+            overflow: hidden;
+        }
+
+        /* --- 1. 梦幻泡泡背景 --- */
+        .bubble-container { position: fixed; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+        .bubble { position: absolute; border-radius: 50%; opacity: 0.3; animation: float 18s infinite linear; }
+        @keyframes float {
+            0% { transform: translateY(110vh) translateX(0); opacity: 0; }
+            20% { opacity: 0.3; }
+            100% { transform: translateY(-20vh) translateX(50px); opacity: 0; }
+        }
+
+        /* --- 2. 顶部工具栏 --- */
+        .toolbar {
+            position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
+            background: var(--pure-white);
+            padding: 8px 25px; border-radius: 100px;
+            display: flex; gap: 20px; align-items: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            z-index: 2000; border: 1px solid #eee;
+        }
+        .tool-group { display: flex; align-items: center; gap: 8px; color: #666; font-size: 13px; }
+        .toolbar select, .toolbar input { border: none; background: transparent; outline: none; cursor: pointer; color: #333; }
+        .toolbar button { background: none; border: none; cursor: pointer; padding: 5px 10px; border-radius: 8px; font-size: 16px; }
+
+        /* --- 3. 打字区 --- */
+        #writer-gate {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            padding: 140px 18% 200px 18%; box-sizing: border-box;
+            border: none; outline: none; background: transparent;
+            font-size: 16px; line-height: 2.2; color: #444;
+            resize: none; z-index: 1;
+        }
+
+        /* --- 4. 白底粉框任务栏 --- */
+        .task-panel {
+            position: fixed; bottom: 330px; right: 45px;
+            width: 280px; height: 380px;
+            background: var(--pure-white);
+            border: 3px solid var(--pretty-pink); /* 纯色粉框 */
+            border-radius: 24px;
+            box-shadow: 0 15px 35px rgba(255, 133, 161, 0.2);
+            display: none; flex-direction: column;
+            padding: 0; z-index: 1001;
+        }
+        .task-header {
+            padding: 15px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            background: #fff;
+            border-bottom: 2px solid var(--pretty-pink);
+            border-radius: 20px 20px 0 0;
+        }
+        .task-header span { font-weight: 800; color: var(--pretty-pink); letter-spacing: 1.5px; font-size: 15px; }
+        .close-btn { 
+            width: 24px; height: 24px; background: var(--pretty-pink); border-radius: 6px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 12px; cursor: pointer; color: white;
+        }
+        #task-list {
+            flex: 1; border: none; outline: none; background: transparent;
+            padding: 15px 20px; resize: none;
+            font-size: 14px; line-height: 2.2; color: #555;
+            font-family: inherit;
+        }
+
+        /* --- 5. iPod 按钮布局修复 --- */
+        .ipod-wrapper {
+            position: fixed; bottom: 30px; right: 30px;
+            transform: scale(0.65); transform-origin: bottom right; z-index: 1000;
+        }
+        .ipod {
+            width: 280px; height: 460px; background: var(--ipod-bg);
+            border-radius: 45px; box-shadow: 10px 10px 30px rgba(0,0,0,0.1);
+            display: flex; flex-direction: column; align-items: center; padding: 30px 15px;
+        }
+        .screen {
+            width: 230px; height: 160px; background: var(--screen-bg);
+            border-radius: 12px; margin-bottom: 45px; border: 4px solid #333;
+            padding: 15px; color: #00ff41; font-family: monospace; overflow: hidden;
+        }
+        .click-wheel {
+            width: 200px; height: 200px; background: var(--wheel-bg);
+            border-radius: 50%; position: relative;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        /* 修复按钮定位，确保四个方向都能点到 */
+        .wheel-label {
+            position: absolute; font-size: 15px; font-weight: bold; color: #bbb;
+            cursor: pointer; z-index: 5; padding: 10px;
+        }
+        .label-top { top: 10px; left: 50%; transform: translateX(-50%); }
+        .label-bottom { bottom: 10px; left: 50%; transform: translateX(-50%); }
+        .label-left { left: 10px; top: 50%; transform: translateY(-50%); }
+        .label-right { right: 10px; top: 50%; transform: translateY(-50%); }
+        
+        .wheel-label:hover { color: var(--pretty-pink); }
+
+        .center-button { 
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 70px; height: 70px; background: var(--ipod-bg); 
+            border-radius: 50%; border: 1px solid #dcdcdc; cursor: pointer; z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="bubble-container" id="bubble-box"></div>
+
+    <div class="toolbar">
+        <div class="tool-group">
+            <span>字号</span>
+            <select onchange="changeFontSize(this.value)">
+                <option value="12px">极小</option>
+                <option value="16px" selected>适中</option>
+                <option value="22px">大号</option>
+                <option value="36px">标题</option>
+            </select>
+        </div>
+        <div class="tool-group">
+            <button onclick="changeAlign('left')">左</button>
+            <button onclick="changeAlign('center')">中</button>
+            <button onclick="changeAlign('right')">右</button>
+        </div>
+        <div class="tool-group">
+            <input type="color" onchange="changeColor(this.value)" value="#444444">
+            <button onclick="toggleBold()"><b>B</b></button>
+        </div>
+    </div>
+
+    <textarea id="writer-gate" placeholder="写下你的灵感..."></textarea>
+
+    <div class="ipod-wrapper">
+        <div class="ipod">
+            <div class="screen"><div id="display-text">> SYSTEM FIXED<br>> 4 BUTTONS READY<br>> PINK STYLE ON.</div></div>
+            <div class="click-wheel">
+                <div class="wheel-label label-top" onclick="openPanel('9要素')">9要素</div>
+                <div class="wheel-label label-bottom" onclick="openPanel('任务')">任务</div>
+                <div class="wheel-label label-left" onclick="openPanel('大纲')">大纲</div>
+                <div class="wheel-label label-right" onclick="openPanel('人物')">人物</div>
+                <div class="center-button" onclick="handleOk()"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="task-panel" class="task-panel">
+        <div class="task-header">
+            <span id="panel-title">任务清单</span>
+            <div class="close-btn" onclick="closePanel()">✕</div>
+        </div>
+        <textarea id="task-list" placeholder="· 第一条灵感..."></textarea>
+    </div>
+
+    <script>
+        const writer = document.getElementById('writer-gate');
+        const taskList = document.getElementById('task-list');
+        const taskPanel = document.getElementById('task-panel');
+        const panelTitle = document.getElementById('panel-title');
+        const displayText = document.getElementById('display-text');
+        let currentModule = '任务';
+
+        // 泡泡背景
+        function createBubbles() {
+            const colors = ['#FFADAD', '#FFD6A5', '#CAFFBF', '#9BF6FF', '#BDB2FF', '#FFC6FF'];
+            const box = document.getElementById('bubble-box');
+            box.innerHTML = '';
+            for(let i=0; i<15; i++) {
+                let b = document.createElement('div');
+                b.className = 'bubble';
+                let size = Math.random() * 50 + 20 + 'px';
+                b.style.width = size; b.style.height = size;
+                b.style.left = Math.random() * 100 + 'vw';
+                b.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                b.style.animationDelay = Math.random() * 8 + 's';
+                box.appendChild(b);
+            }
+        }
+        createBubbles();
+
+        // 字体功能
+        function changeFontSize(v) { writer.style.fontSize = v; }
+        function changeAlign(v) { writer.style.textAlign = v; }
+        function changeColor(v) { writer.style.color = v; }
+        function toggleBold() { writer.style.fontWeight = writer.style.fontWeight === 'bold' ? 'normal' : 'bold'; }
+
+        // 智能点号回车
+        taskList.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const start = this.selectionStart;
+                this.value = this.value.substring(0, start) + "\n· " + this.value.substring(this.selectionEnd);
+                this.selectionStart = this.selectionEnd = start + 3;
+                saveData();
+            }
+        });
+
+        function openPanel(name) {
+            saveData();
+            currentModule = name;
+            panelTitle.innerText = name;
+            taskList.value = localStorage.getItem('ipod_v12_' + name) || "· ";
+            taskPanel.style.display = 'flex';
+            displayText.innerHTML = `> 打开: ${name}<br>> 自动存盘中...`;
+        }
+
+        function closePanel() { saveData(); taskPanel.style.display = 'none'; }
+
+        function saveData() {
+            localStorage.setItem('ipod_v12_' + currentModule, taskList.value);
+            localStorage.setItem('ipod_v12_writing', writer.value);
+        }
+
+        function handleOk() {
+            displayText.innerHTML = `> 已保存<br>> 字数: ${writer.value.length}<br>> 继续加油！`;
+            saveData();
+            const btn = document.querySelector('.center-button');
+            btn.style.background = '#ccc';
+            setTimeout(() => btn.style.background = 'var(--ipod-bg)', 100);
+        }
+
+        // 初始化
+        writer.value = localStorage.getItem('ipod_v12_writing') || "";
+        taskList.addEventListener('input', saveData);
+        writer.addEventListener('input', saveData);
+    </script>
+</body>
+</html>
